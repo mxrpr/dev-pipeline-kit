@@ -73,7 +73,7 @@ flowchart TD
 ## Quality
 Before each review, `os-agent` runs the build and lint, so the reviewer judges tooling from a real run, not from `code-agent`'s summary; it also reads the code before that summary. `test-planner` writes its cases from the plan part first and reads the code second.
 
-`planning`, `code-agent`, `test-implementer` and `code-review` all preload the `quality-bar` skill. `planning`, `code-agent` and `code-review` also read the `CLAUDE.md` of each module or package the change touches, which lists the known traps of that area.
+`planning`, `code-agent`, `test-implementer` and `code-review` all preload the `quality-bar` skill. `planning`, `code-agent` and `code-review` also read the `CLAUDE.md` of each module or package the change touches, which lists the known traps of that area. The same three also read the front matter of the project's skills (`.claude/skills/*/SKILL.md`, plus skill files that `CLAUDE.md` or `CLAUDE.local.md` point to) and then the full skills that match the work: `planning` plans by them, `code-agent` builds to them and `code-review` checks the change against them.
 
 `code-review` fails a part on any Critical, High or Medium finding. `code-agent` must hand off zero Critical and High and no Medium its part introduces; it does not add a mechanism only to prevent a Medium, and lists design-debt Mediums in its summary as follow-ups. When a change adds retries, waits, loops or timeouts, the reviewer computes the worst case against the deadline of the caller, also outside the diff.
 

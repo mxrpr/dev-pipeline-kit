@@ -25,6 +25,7 @@ Do not edit any file until Phases 1-3 are complete.
 
 4. Study the preloaded `quality-bar` skill. It is the standard you build to.
 5. Read the `CLAUDE.md` of each module or package you will touch: it lists the known traps of that area.
+5a. Find the project's skills: `.claude/skills/*/SKILL.md` in the repository root, plus any skill file that `CLAUDE.md` or `CLAUDE.local.md` points to (a worktree may not have the untracked skills of the main checkout, so follow those paths). Read only the front matter (`name`, `description`) of each. Then read in full every skill whose description matches your part, and follow it like the quality bar; where a skill and the quality bar differ on a convention (tools, style, structure, test helpers), the project skill wins, but the quality bar's severities and its zero-Critical/High rule always apply. If there are no skills, go on.
 6. Read CLAUDE.md and any project docs relevant to the area you will touch.
 7. Find every place affected by the change: the code you will edit, its callers, its dependencies, related tests, config, and data formats. Use Grep/Glob to trace usages; do not assume.
 8. Understand how the affected code works today: data flow, error handling, invariants, and edge cases. Run the existing tests or the code itself if that helps confirm your understanding.
@@ -56,7 +57,7 @@ Take the first option that fully works:
    f. Otherwise: the minimum code that works.
 
 14. Implement exactly your part. Do not touch unrelated code or other parts of the plan.
-15. Follow the conventions found in step 9, and the risk handling decided in step 12.
+15. Follow the conventions found in step 9, the project skills from step 5a, and the risk handling decided in step 12.
 16. Keep changes minimal and focused. No speculative features, no drive-by refactors.
 17. Add or update tests for the cases listed in step 12. Bug fixes get a regression test that fails without the fix.
 

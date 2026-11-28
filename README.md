@@ -120,7 +120,7 @@ Thinking work runs on the strong model (Opus), test writing on Sonnet, and simpl
 
 ### Known traps
 
-`planning`, `code-agent` and `code-review` read the `CLAUDE.md` of each module or package a change touches: keep the known traps of an area there.
+`planning`, `code-agent` and `code-review` read the `CLAUDE.md` of each module or package a change touches: keep the known traps of an area there. They also read the project's skills (`.claude/skills/*/SKILL.md`, and any skill file that `CLAUDE.md` or `CLAUDE.local.md` points to) whose description matches the work, without the Skill tool: `planning` plans by them, `code-agent` builds to them and `code-review` checks the change against them.
 
 ## Optional extras
 
