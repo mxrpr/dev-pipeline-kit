@@ -68,7 +68,7 @@ test('in-flight tool shows bullet, finished one shows green pipe', async ($, on)
   expect(seen).toBe('bullet')
 })
 
-test('TodoWrite plan steps listed, completed ones with green pipe', async ($, on) => {
+test('TodoWrite plan steps listed, each with a bullet', async ($, on) => {
   on('tool.call', () => ({ result: {} }) as never)
   await $.tool.call({
     tool: 'TodoWrite',
@@ -82,9 +82,9 @@ test('TodoWrite plan steps listed, completed ones with green pipe', async ($, on
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await $.ui.mount({ plugin: 'dev-pipeline-mode', surface, component: 'Pane', props: PANE, requestId: 'dev-pipeline-mode' })
     expect(await pane.find({ type: 'Text', text: 'Plan' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '  │ Write parser' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '  • Write parser' })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: '  • Add tests' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '  ○ Update docs' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '  • Update docs' })).toBeDefined()
   }
 })
 
@@ -96,8 +96,8 @@ test('TaskCreate adds a step, TaskUpdate completes it', async ($, on) => {
   await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'completed' } as never)
 
   const pane = await $.ui.mount({ plugin: 'dev-pipeline-mode', surface: 'terminal', component: 'Pane', props: PANE, requestId: 'dev-pipeline-mode' })
-  expect(await pane.find({ type: 'Text', text: '  │ Build index' })).toBeDefined()
-  expect(await pane.find({ type: 'Text', text: '  ○ Ship it' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '  • Build index' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '  • Ship it' })).toBeDefined()
 })
 
 test('skill used by an agent shows above the model list', async ($, on) => {
@@ -216,7 +216,7 @@ test('more than 3 agents draw one line each, plan steps hidden', async ($, on) =
 
   const pane = await mountPane($)
   expect(await pane.find({ type: 'Text', text: 'Agents 4 running' })).toBeDefined()
-  expect(await pane.find({ type: 'Text', text: '  ○ Report' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: '  • Report' })).toBeUndefined()
   const drawn = JSON.stringify(await pane.drawn())
   expect(drawn).toContain('Task a2 0s Searching TODO')
   expect(drawn).toContain('Task a3 0s starting')
@@ -328,7 +328,7 @@ test('agents chart under the skills chart: own agents listed at 0, spawns counte
   }
 })
 
-test('PanePlan shows the plan; done steps green, current bold, rest pending', async ($, on) => {
+test('PanePlan shows the plan; bullets green done, yellow running, grey not run', async ($, on) => {
   const tools = skillWorld(on)
   await startSession($)
   expect(tools).toEqual(['PanePlan'])
@@ -346,9 +346,13 @@ test('PanePlan shows the plan; done steps green, current bold, rest pending', as
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await mountPane($, surface)
     expect(await pane.find({ type: 'Text', text: 'Plan' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '  │ Back up mod' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '  • Stage copy' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '  ○ Swap folders' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '  • Back up mod' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '  • Stage copy', bold: true } as never)).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '  • Swap folders', dimColor: true } as never)).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '•', color: 'green' } as never)).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '•', color: 'yellow' } as never)).toBeDefined()
+    // No step uses the old pipe or ring markers.
+    expect(await pane.find({ type: 'Text', text: '  ○ Swap folders' })).toBeUndefined()
   }
 })
 
@@ -383,4 +387,27 @@ test('pane shows folder and branch when they differ, above the model list', asyn
   expect(await pane.find({ type: 'Text', text: '📁 425-llm-lookup · ⎇ main' })).toBeDefined()
   const drawn = JSON.stringify(await pane.drawn())
   expect(drawn.indexOf('425-llm-lookup')).toBeLessThan(drawn.indexOf('model-opus'))
+})
+
+test('background shell shows yellow under Background until its task notification', async ($, on) => {
+  on('tool.call', (_$, e) =>
+    ({ result: (e as never as { run_in_background?: boolean }).run_in_background ? 'Command running in background with ID: bg42x.' : 'ok' }) as never,
+  )
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.tool.call({ tool: 'Bash', command: 'cargo test', description: 'Run backend tests', run_in_background: true } as never)
+  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List files' } as never)
+
+  const pane = await $.ui.mount({ plugin: 'dev-pipeline-mode', surface: 'terminal', component: 'Pane', props: PANE, requestId: 'dev-pipeline-mode' })
+  expect(await pane.find({ type: 'Text', text: 'Background 1 running' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '• Run backend tests' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '•', color: 'yellow' } as never)).toBeDefined()
+  // A foreground shell is no background row.
+  expect(await pane.find({ type: 'Text', text: '• List files' })).toBeUndefined()
+
+  await $.prompt.submit({ text: '<task-notification>\n<task-id>other</task-id>\n</task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  expect(await pane.find({ type: 'Text', text: 'Background 1 running' })).toBeDefined()
+
+  await $.prompt.submit({ text: '<task-notification>\n<task-id>bg42x</task-id>\n<status>completed</status>\n</task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  expect(await pane.find({ type: 'Text', text: 'Background 1 running' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: '• Run backend tests' })).toBeUndefined()
 })

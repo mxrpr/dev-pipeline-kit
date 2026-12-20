@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Action, AgentRow, PlanStep } from '../types'
+import type { Action, AgentRow, PlanStep, Shell } from '../types'
 
 const NAME = 'dev-pipeline-mode'
 const PANE = NAME
@@ -32,6 +32,10 @@ const agents = atom({ plugin: 'dev-pipeline-mode', key: 'agents' } as const, [])
 const now = atom({ plugin: 'dev-pipeline-mode', key: 'now' } as const, 0)
 const plans = atom({ plugin: 'dev-pipeline-mode', key: 'plans' } as const, {})
 const place = atom({ plugin: 'dev-pipeline-mode', key: 'place' } as const, '')
+const shells = atom({ plugin: 'dev-pipeline-mode', key: 'shells' } as const, [])
+// The id a background Bash call answers with, as text or as a field.
+const BG_ID = /(?:background with ID: |"backgroundTaskId":")(\w+)/
+const TASK_ID = /<task-id>([^<]+)<\/task-id>/g
 
 // Folder name and branch; the name shows once when they match (worktree naming rule).
 async function loadPlace($: EngineInterface) {
@@ -283,6 +287,11 @@ export const register: Register = on => {
     if (id === undefined) {
       await update($, actions, list => list.map(l => (l.text === line ? { ...l, done: true } : l)))
     }
+    if (id === undefined && e.tool === 'Bash' && args.run_in_background === true && res.isError !== true) {
+      const out = typeof res.result === 'string' ? res.result : JSON.stringify(res.result ?? '')
+      const bg = BG_ID.exec(out)?.[1]
+      if (bg !== undefined) await update($, shells, list => [...list.filter(s => s.id !== bg), { id: bg, text: line }])
+    }
     if (PLAN_TOOLS.has(e.tool) && res.deny === undefined && res.isError !== true) {
       await trackPlan($, id ?? MAIN, e.tool, args, res.result)
     }
@@ -317,6 +326,9 @@ export const register: Register = on => {
 
   // The skill line and a finished main plan clear when the next prompt comes in.
   on('prompt.submit', async ($, e, next) => {
+    // A task notification ends the background shells it names.
+    const ended = [...e.text.matchAll(TASK_ID)].map(x => x[1])
+    if (ended.length > 0) await update($, shells, list => list.filter(s => !ended.includes(s.id)))
     await update($, skill, () => '')
     await update($, plans, all => {
       const main = all[MAIN]
@@ -343,6 +355,7 @@ export const register: Register = on => {
     const rows: AgentRow[] = await read($, agents)
     const t = await read($, now)
     const where = await read($, place)
+    const bgShells: Shell[] = await read($, shells)
     const skillRanked = topRanked(await read($, skillNames), await read($, skillCounts))
     const agentRanked = topRanked(await read($, agentNames), await read($, agentCounts))
     // Framed horizontal bars: a faint track per row, filled by use against the top one.
@@ -375,20 +388,22 @@ export const register: Register = on => {
     }
     const current = MODELS.find(x => m.includes(x)) ?? MODELS[0]
     const pipe = <Text color="green">│</Text>
+    // Bullet color per step: green done, yellow running, grey (dim) not run.
     const planList = (key: string) =>
       (allPlans[key] ?? []).slice(0, MAX_PLAN_STEPS).map(s =>
         s.status === 'completed' ? (
           <Text key={`${key}-${s.id}`}>
             {'  '}
-            {pipe} <Text dimColor>{cut(s.text, cols - 4)}</Text>
+            <Text color="green">•</Text> {cut(s.text, cols - 4)}
           </Text>
         ) : s.status === 'in_progress' ? (
           <Text key={`${key}-${s.id}`} bold>
-            {'  '}• {cut(s.text, cols - 4)}
+            {'  '}
+            <Text color="yellow">•</Text> {cut(s.text, cols - 4)}
           </Text>
         ) : (
           <Text key={`${key}-${s.id}`} dimColor>
-            {'  '}○ {cut(s.text, cols - 4)}
+            {'  '}• {cut(s.text, cols - 4)}
           </Text>
         ),
       )
@@ -458,6 +473,12 @@ export const register: Register = on => {
             ),
           )
         )}
+        {bgShells.length > 0 && <Text bold>{`Background ${bgShells.length} running`}</Text>}
+        {bgShells.map(s => (
+          <Text key={`bg-${s.id}`}>
+            <Text color="yellow">•</Text> {cut(s.text, cols - 2)}
+          </Text>
+        ))}
         {(allPlans[MAIN]?.length ?? 0) > 0 && <Text bold>Plan</Text>}
         {planList(MAIN)}
         {rows.length > 0 && <Text bold>{header}</Text>}

@@ -17,6 +17,12 @@ export type Action = {
   done: boolean
 }
 
+// A main-loop shell started in the background, until its task notification.
+export type Shell = {
+  id: string
+  text: string
+}
+
 export type PlanStep = {
   id: string
   text: string
@@ -45,6 +51,8 @@ declare module 'claude-code' {
       plans: Record<string, PlanStep[]>
       // Session folder name and git branch, e.g. 'repo · ⎇ main'; '' until read.
       place: string
+      // Background shells still running.
+      shells: Shell[]
     }
   }
 }
