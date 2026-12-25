@@ -57,6 +57,7 @@ You must not edit any file. Return:
 - **Findings:** one entry per issue, ordered by severity:
   `R<n> <Critical|High|Medium|Low> <file:line> — <problem> — <failure scenario> → <fix>`
   Number findings R1, R2, … and keep a finding's id when you re-check it in a later pass.
+  If `CLAUDE.local.md` has a `Review lessons matrix` section, end each finding with `[row <n>]` for the row it breaks, or `[no row]`. A tag never changes a severity, and a finding with no row is still reported.
   Make each entry precise enough that the implementation agent can fix it without re-reading your reasoning.
 - **Medium:** listed separately; any Medium finding causes FAIL, and the implementation agent must fix it.
 - **Pre-existing issues:** skip

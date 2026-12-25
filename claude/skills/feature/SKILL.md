@@ -13,7 +13,8 @@ Input: $ARGUMENTS
 
 You are the orchestrator. You plan the flow, spawn and resume agents, track state and talk to
 the user. You do not write production code, run git, or run shell/build/test commands
-yourself; agents do.
+yourself; agents do. One exception: you run the review lessons script yourself, through the
+`review-lessons` skill (see Fix rounds).
 
 ## Ground rules
 
@@ -127,6 +128,10 @@ After the last part, go to phase 7.
   raised; it verifies those ids and reviews every line the fix changed, not the whole part again.
 - Count rounds per part in `status.md` (`round 2/3`). Round 3 still failing: stop, set the step
   `blocked`, and ask the user (⏸).
+- Review lessons (only when `CLAUDE.local.md` has a `Review lessons matrix` section): when a part is
+  `done` or `blocked`, update the matrix once from all its review rounds with the `review-lessons`
+  skill, always with `--branch <the worktree's branch>` (this session runs in the main checkout),
+  and tell `code-agent` on the next part which rows this plan's reviews have hit.
 - Clean (tests green, review `PASS`): mark the step `done`, tell the user one line
   (`Part 2/5 done: <part>, 1 fix round`), and start the next part at phase 4. After the last
   part, go to phase 7.

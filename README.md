@@ -19,6 +19,7 @@ Install it once, and Claude Code works like a small development team. A request 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code), installed and signed in
 - `git` in the projects you work on
 - For the optional extras only: `bash` and `jq` (Linux, macOS, or WSL on Windows)
+- For the [review lessons matrix](#review-lessons-matrix) only: `python3`
 
 ## Install
 
@@ -117,10 +118,17 @@ Thinking work runs on the strong model (Opus), test writing on Sonnet, and simpl
 | `commit-clean` | writes clean commit messages |
 | `create-worktree` | creates worktrees inside the project, under `.worktrees/` |
 | `csharp-style` | C# style rules |
+| `review-lessons` | sets up and updates the project's review lessons matrix |
 
 ### Known traps
 
 `planning`, `code-agent` and `code-review` read the `CLAUDE.md` of each module or package a change touches: keep the known traps of an area there. They also read the project's skills (`.claude/skills/*/SKILL.md`, and any skill file that `CLAUDE.md` or `CLAUDE.local.md` points to) whose description matches the work, without the Skill tool: `planning` plans by them, `code-agent` builds to them and `code-review` checks the change against them.
+
+### Review lessons matrix
+
+An opt-in table, per project, of the mistakes that reviews keep finding. Ask Claude to "set up the review lessons matrix" in a project: the `review-lessons` skill adds a `## Review lessons matrix` section to the main checkout's `CLAUDE.local.md` (loaded in every session, also in worktrees below it) and a candidates list in `.claude/review-lessons-candidates.md`, and keeps both out of git. It can seed them from earlier comprehensive-review reports.
+
+Then `planning` and `code-agent` work by the matching rows, `code-review` tags each finding `[row n]` or `[no row]`, and after each part, the branch review and a comprehensive review the main session updates the counts with a script. `Seen` counts the branches that made a mistake, `Again` the ones that made it after the row existed. A candidate found in 2 branches is proposed as a row (max 20 rows); a row with `Again` 2 is proposed to become a lint, test or script. You approve every new row and check. Without the section, nothing changes. The script needs `python3`; on Windows Claude runs it with `python`.
 
 ## Optional extras
 

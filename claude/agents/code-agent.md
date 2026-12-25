@@ -26,6 +26,7 @@ Do not edit any file until Phases 1-3 are complete.
 4. Study the preloaded `quality-bar` skill. It is the standard you build to.
 5. Read the `CLAUDE.md` of each module or package you will touch: it lists the known traps of that area.
 5a. Find the project's skills: `.claude/skills/*/SKILL.md` in the repository root, plus any skill file that `CLAUDE.md` or `CLAUDE.local.md` points to (a worktree may not have the untracked skills of the main checkout, so follow those paths). Read only the front matter (`name`, `description`) of each. Then read in full every skill whose description matches your part, and follow it like the quality bar; where a skill and the quality bar differ on a convention (tools, style, structure, test helpers), the project skill wins, but the quality bar's severities and its zero-Critical/High rule always apply. If there are no skills, go on.
+5b. If `CLAUDE.local.md` has a `Review lessons matrix` section, pick the rows that match your part and build to them, the rows your caller names first. No section: skip this step.
 6. Read CLAUDE.md and any project docs relevant to the area you will touch.
 7. Find every place affected by the change: the code you will edit, its callers, its dependencies, related tests, config, and data formats. Use Grep/Glob to trace usages; do not assume.
 8. Understand how the affected code works today: data flow, error handling, invariants, and edge cases. Run the existing tests or the code itself if that helps confirm your understanding.
@@ -65,7 +66,7 @@ Take the first option that fully works:
 
 18. Build, then run the relevant tests. Fix any failures you caused.
 19. Run the project's linters, formatters and static analyzers found in step 10 on the changed files. Fix every new warning or error you introduced. If the project has none, say so in your summary.
-20. Review your own diff against every section of the quality bar, line by line. Do it as a hostile reviewer would: for each changed function, ask how it can be broken by bad input, failure of a dependency, concurrent calls, or large data. Fix every Critical, High and Medium issue you find. Then re-read every comment and doc line you wrote or that sits next to code you changed: each claim must be true of the final code.
+20. Review your own diff against every section of the quality bar, line by line. Do it as a hostile reviewer would: for each changed function, ask how it can be broken by bad input, failure of a dependency, concurrent calls, or large data. Fix every Critical, High and Medium issue you find. Check the diff against the matrix rows from step 5b. Then re-read every comment and doc line you wrote or that sits next to code you changed: each claim must be true of the final code.
 21. Re-run tests and linters after those fixes.
 22. Confirm the change solves the problem from step 1, not only that the code compiles.
 
@@ -81,5 +82,6 @@ Return a concise summary:
 - Risk analysis from step 12 (short)
 - Verification: build, tests, linters/analyzers run, and their results
 - Self-review result: issues found and fixed, plus any pre-existing issues noticed but left alone
+- Matrix rows checked (step 5b), by number, or "no matrix"
 - Assumptions made and open questions
 

@@ -16,6 +16,7 @@ Source: `claude/skills/feature/SKILL.md`. For everyday work, prefer [`/dev-pipel
 - **One agent per role, resumed.** Each agent is spawned once, its id is saved in `status.md`, and later steps resume it with `SendMessage`, so it keeps its context.
 - **State lives in files.** Everything is on disk, so a session reset resumes where it stopped.
 - **User gates (⏸).** It stops for your confirmation at fixed points and never commits, pushes or opens a PR without a separate approval for each.
+- **Review lessons (opt-in).** With a `Review lessons matrix` section in `CLAUDE.local.md`, the orchestrator updates its counts with the `review-lessons` skill when a part is done or blocked, and names the rows this plan's reviews hit to `code-agent` on the next part.
 - **Stop on repeated failure.** 3 failed fix rounds on one part: the step goes `blocked` and you decide.
 
 ## Agent roster
