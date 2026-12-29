@@ -1,3 +1,5 @@
+import type { Shaped } from 'claude-code'
+
 export type AgentRow = {
   id: string
   task: string
@@ -53,8 +55,9 @@ declare module 'claude-code' {
       place: string
       // Background shells still running.
       shells: Shell[]
-      // Context window fill in whole percents, oldest first, one per main-loop model step.
-      contextFill: number[]
+      // Main-loop model calls started so far, and context window fill samples, oldest first: one before each
+      // main-loop call and one after each turn. percents[i] is in whole percents; callNumbers[i] the calls started by then.
+      contextFill: Shaped<{ calls: number; percents: number[]; callNumbers: number[] }>
     }
   }
 }

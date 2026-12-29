@@ -45,7 +45,8 @@ test('models drawn side by side, current one primary, others pressable', async $
 test('/dev-pipeline-mode toggles the pane: shown, then hidden', async ($, on) => {
   const open = new Set<string>()
   on('ui.panes', () => ({ value: [...open].map(id => ({ id, title: id })) }) as never)
-  on('ui.open', (_$, e) => (open.add(e.id), { value: { isPlaced: true } }) as never)
+  const backgrounds: unknown[] = []
+  on('ui.open', (_$, e) => (open.add(e.id), backgrounds.push(e.backgroundColor), { value: { isPlaced: true } }) as never)
   on('ui.close', (_$, e) => (open.delete(e.id), { value: undefined }))
 
   const shown = await $.command.run({ command: 'dev-pipeline-mode', args: '' } as never)
@@ -55,6 +56,14 @@ test('/dev-pipeline-mode toggles the pane: shown, then hidden', async ($, on) =>
   const hidden = await $.command.run({ command: 'dev-pipeline-mode', args: '' } as never)
   expect(open.has('dev-pipeline-mode')).toBe(false)
   expect(hidden.text).toBe('Dev pipeline mode hidden.')
+  expect(backgrounds).toEqual(['transparent'])
+})
+
+test('pane opens at session start with a transparent background', async ($, on) => {
+  const opened: Array<{ id: string; backgroundColor?: unknown }> = []
+  skillWorld(on, opened)
+  await startSession($)
+  expect(opened.map(e => [e.id, e.backgroundColor])).toEqual([['dev-pipeline-mode', 'transparent']])
 })
 
 test('in-flight tool shows bullet, finished one shows green pipe', async ($, on) => {
@@ -113,15 +122,15 @@ test('skill used by an agent shows above the model list', async ($, on) => {
 
 
 // Stand-ins for the engine calls the skill chart path makes.
-// Returns the names of the model tools the mod registered.
-function skillWorld(on: On): string[] {
+// Returns the names of the model tools the mod registered; `opened` collects each ui.open input.
+function skillWorld(on: On, opened: unknown[] = []): string[] {
   const tools: string[] = []
   on('tool.register', (_$, e) => (tools.push(e.name), { value: { tool: `mcp__dev-pipeline-mode__${e.name}` } }) as never)
   mock.store(on)
   mock.clock(on)
   on('skill.prompt', (_$, e) => ({ text: e.text }))
   on('command.register', (_$, e) => ({ value: { command: e.name } }) as never)
-  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  on('ui.open', (_$, e) => (opened.push(e), { value: { isPlaced: true } }) as never)
   on('session.start', (_$, e) => e as never)
   return tools
 }
@@ -441,9 +450,12 @@ async function step($: Engine, agentId?: string) {
 type Pane = Awaited<ReturnType<typeof mountPane>>
 const mountBoth = async ($: Engine) => [await mountPane($, 'terminal'), await mountPane($, 'desktop')]
 
-async function expectPlot(panes: Pane[], title: string, rows: string[], labels = gutter('100 ', ' 50 ')) {
+// `calls` is the call-number row after the gutter, unchecked when absent.
+async function expectPlot(panes: Pane[], title: string, rows: string[], labels = gutter('100 ', ' 50 '), calls?: string) {
   for (const pane of panes) {
     expect(await pane.find({ type: 'Text', text: title, bold: true } as never)).toBeDefined()
+    if (calls !== undefined) expect(await pane.find({ type: 'Text', text: `    ${calls}`, dimColor: true } as never)).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '    model calls →' })).toBeDefined()
     for (const [i, r] of rows.entries()) {
       expect(await pane.find({ type: 'Text', text: `${labels[i]}${plot(r)}` })).toBeDefined()
       expect(await pane.find({ type: 'Text', text: plot(r), color: 'cyan' } as never)).toBeDefined()
@@ -459,7 +471,8 @@ test('context chart: a rising line under the agents chart, above the activity bu
 
   // Levels 0, 5, 10, 14, 19; each dot joined down to the one before it.
   const panes = await mountBoth($)
-  await expectPlot(panes, 'Context 100%', ['  \u2847', ' \u28B0\u2803', ' \u285E', '\u28A0\u2807', '\u28F8'])
+  // No model call yet: one 0 under the line's end, cell 3.
+  await expectPlot(panes, 'Context 100%', ['  \u2847', ' \u28B0\u2803', ' \u285E', '\u28A0\u2807', '\u28F8'], undefined, '  0')
   for (const pane of panes) {
     const drawn = JSON.stringify(await pane.drawn())
     expect(drawn.indexOf('Top agents')).toBeGreaterThan(-1)
@@ -478,7 +491,8 @@ test('context chart: no sample while percent is absent, from either event', asyn
 
   await measure($, 40)
   // One sample, the top of a 0..40 scale: the top left dot.
-  await expectPlot(panes, 'Context 40%', ['\u2801', '', '', '', ''], gutter(' 40 ', ' 20 '))
+  // The step counted, though it took no sample.
+  await expectPlot(panes, 'Context 40%', ['\u2801', '', '', '', ''], gutter(' 40 ', ' 20 '), '1')
 })
 
 test('context chart: a main-loop step samples usage(), a subagent step does not', async ($, on) => {
@@ -489,7 +503,8 @@ test('context chart: a main-loop step samples usage(), a subagent step does not'
 
   await step($)
   // One sample, the top of a 0..70 scale: the top left dot.
-  await expectPlot(panes, 'Context 70%', ['\u2801', '', '', '', ''], gutter(' 70 ', ' 35 '))
+  // Call 1: the subagent step is not counted.
+  await expectPlot(panes, 'Context 70%', ['\u2801', '', '', '', ''], gutter(' 70 ', ' 35 '), '1')
 })
 
 test('context chart: a failing usage() leaves the step whole and adds no sample', async ($, on) => {
@@ -506,7 +521,8 @@ test('context chart: a failing usage() leaves the step whole and adds no sample'
 
   await measure($, 30)
   // One sample, the top of a 0..30 scale: the top left dot.
-  await expectPlot(panes, 'Context 30%', ['\u2801', '', '', '', ''], gutter(' 30 ', ' 15 '))
+  // The failed step still counted as call 1.
+  await expectPlot(panes, 'Context 30%', ['\u2801', '', '', '', ''], gutter(' 30 ', ' 15 '), '1')
 })
 
 test('context chart: more samples than dots keep the latest at the right edge', async ($, on) => {
@@ -526,7 +542,8 @@ test('context chart: a drop is drawn as one connected line', async ($, on) => {
   await expectPlot(await mountBoth($), 'Context 10%', ['\u28B9', '\u28B8', '\u28B8', '\u28B8', '\u2818'], gutter(' 90 ', ' 45 '))
 })
 
-test('context chart: keeps the newest 2000 samples', async ($, on) => {
+// 2000 state updates of a 2000-sample value take a few seconds.
+test('context chart: keeps the newest 2000 samples', { timeoutMs: 30_000 }, async ($, on) => {
   fillWorld(on)
   await measure($, 100)
   for (let i = 0; i < 2000; i++) await measure($, 0)
@@ -540,4 +557,29 @@ test('context chart: a small rise shows, on a scale fitted to the samples', asyn
   await measure($, 12)
   // Scale 0..20: levels round(8.55) = 9 and round(11.4) = 11, both in row 2; the right dot climbs from 9 to 11.
   await expectPlot(await mountBoth($), 'Context 12%', ['', '', '\u283C', '', ''], gutter(' 20 ', ' 10 '))
+})
+
+test('context chart: call numbers under the line ends, not the right edge, with few samples', async ($, on) => {
+  fillWorld(on, { context: { window: 200_000, percent: 100 } })
+  for (let i = 0; i < 3; i++) await step($)
+  await step($, 'a1')
+  await step($, 'a1')
+  for (let i = 0; i < 3; i++) await step($)
+  // 6 samples end in cell 3: calls 1 and 6 there; counting the subagent steps would make it 8.
+  await expectPlot(await mountBoth($), 'Context 100%', ['\u2809\u2809\u2809', '', '', '', ''], undefined, '1 6')
+})
+
+test('context chart: a turn-end sample keeps the call number of its last step', async ($, on) => {
+  fillWorld(on, { context: { window: 200_000, percent: 100 } })
+  for (let i = 0; i < 2; i++) await step($)
+  await measure($, 100)
+  // 3 samples end in cell 2, too narrow for "1 2": only the last, 2, not 3.
+  await expectPlot(await mountBoth($), 'Context 100%', ['\u2809\u2801', '', '', '', ''], undefined, ' 2')
+})
+
+test('context chart: a full-width line spans the plot; trimmed samples move the left number', { timeoutMs: 30_000 }, async ($, on) => {
+  fillWorld(on, { context: { window: 200_000, percent: 100 } })
+  for (let i = 0; i < 2002; i++) await step($)
+  // Samples of calls 3..2002 kept; their ends at the left edge and cell 32.
+  await expectPlot(await mountBoth($), 'Context 100%', ['\u2809'.repeat(32), '', '', '', ''], undefined, `3${'2002'.padStart(31)}`)
 })

@@ -33,7 +33,8 @@ const now = atom({ plugin: 'dev-pipeline-mode', key: 'now' } as const, 0)
 const plans = atom({ plugin: 'dev-pipeline-mode', key: 'plans' } as const, {})
 const place = atom({ plugin: 'dev-pipeline-mode', key: 'place' } as const, '')
 const shells = atom({ plugin: 'dev-pipeline-mode', key: 'shells' } as const, [])
-const contextFill = atom({ plugin: 'dev-pipeline-mode', key: 'contextFill' } as const, [])
+// Shaped: plain-number samples from before the call counter read as absent after a plugin reload.
+const contextFill = atom({ plugin: 'dev-pipeline-mode', key: 'contextFill' } as const, { calls: 0, percents: [], callNumbers: [] }, { shape: 'call-numbered' })
 const MAX_FILL_SAMPLES = 2000
 // The id a background Bash call answers with, as text or as a field.
 const BG_ID = /(?:background with ID: |"backgroundTaskId":")(\w+)/
@@ -115,10 +116,16 @@ function brailleLine(values: number[], width: number, max: number): string[] {
   )
 }
 
+type Fill = { calls: number; percents: number[]; callNumbers: number[] }
+
 // percent is absent before the first response and just after a compaction: no sample then, never a 0.
-async function addFill($: EngineInterface, percent: number | undefined) {
-  if (percent === undefined) return
-  await update($, contextFill, list => [...list, percent].slice(-MAX_FILL_SAMPLES))
+function withSample(f: Fill, percent: number | undefined): Fill {
+  if (percent === undefined) return f
+  return {
+    calls: f.calls,
+    percents: [...f.percents, percent].slice(-MAX_FILL_SAMPLES),
+    callNumbers: [...f.callNumbers, f.calls].slice(-MAX_FILL_SAMPLES),
+  }
 }
 
 function describe(tool: string, a: Record<string, unknown>): string {
@@ -267,7 +274,7 @@ export const register: Register = on => {
         required: ['steps'],
       },
     })
-    void $.ui.open({ id: PANE, title: 'Dev pipeline mode', columns: PANE_COLUMNS })
+    void $.ui.open({ id: PANE, title: 'Dev pipeline mode', columns: PANE_COLUMNS, backgroundColor: 'transparent' })
     const stored = await $.store.get(SKILL_STORE_KEY)
     if (stored !== null && typeof stored === 'object') {
       await update($, skillCounts, () => stored as Record<string, number>)
@@ -288,7 +295,7 @@ export const register: Register = on => {
       await $.ui.close({ id: PANE })
       return { text: 'Dev pipeline mode hidden.' }
     }
-    await $.ui.open({ id: PANE, title: 'Dev pipeline mode', columns: PANE_COLUMNS })
+    await $.ui.open({ id: PANE, title: 'Dev pipeline mode', columns: PANE_COLUMNS, backgroundColor: 'transparent' })
     return { text: 'Dev pipeline mode shown.' }
   })
 
@@ -296,7 +303,8 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       // A failing usage() must not break the step: skip the sample.
       const usage = await $.session.usage().catch(() => undefined)
-      await addFill($, usage?.context.percent)
+      // Every main-loop call counts, sampled or not.
+      await update($, contextFill, f => withSample({ ...f, calls: f.calls + 1 }, usage?.context.percent))
       await update($, model, () => e.model)
     } else {
       await ensureKnown($, e.agentId)
@@ -367,7 +375,7 @@ export const register: Register = on => {
 
   // Fires after each main turn, so the last response of a turn is sampled too.
   on('session.measure', { changed: 'context' }, async ($, e, next) => {
-    await addFill($, e.context.percent)
+    await update($, contextFill, f => withSample(f, e.context.percent))
     return next(e)
   })
 
@@ -405,7 +413,7 @@ export const register: Register = on => {
     const bgShells: Shell[] = await read($, shells)
     const skillRanked = topRanked(await read($, skillNames), await read($, skillCounts))
     const agentRanked = topRanked(await read($, agentNames), await read($, agentCounts))
-    const fill = await read($, contextFill)
+    const { percents, callNumbers } = await read($, contextFill)
     // Framed horizontal bars: a faint track per row, filled by use against the top one.
     const barChart = (id: string, title: string, top: Array<readonly [string, number]>) => {
       if (top.length === 0) return null
@@ -435,20 +443,28 @@ export const register: Register = on => {
       )
     }
     const fillChart = () => {
-      if (fill.length === 0) return null
+      if (percents.length === 0) return null
       // A scale fitted to the samples, so a rise of a few percent still shows.
-      const max = Math.min(100, Math.max(10, Math.ceil(Math.max(...fill) / 10) * 10))
+      const max = Math.min(100, Math.max(10, Math.ceil(Math.max(...percents) / 10) * 10))
+      const width = cols - 8
+      // Call numbers under the line's two ends; it fills from the left at 2 samples per cell.
+      const end = Math.min(width, Math.ceil(percents.length / 2))
+      const first = String(callNumbers[0] ?? 0)
+      const last = String(callNumbers[callNumbers.length - 1] ?? 0)
+      const calls = first !== last && first.length + 1 + last.length <= end ? `${first}${last.padStart(end - first.length)}` : last.padStart(end)
       const gutter = [`${String(max).padStart(3)} `, '    ', `${String(max / 2).padStart(3)} `, '    ', '  0 ']
       return (
         <Box key="chart-context" flexDirection="column" borderStyle="single" paddingX={1} mono>
-          <Text bold>{`Context ${fill[fill.length - 1]}%`}</Text>
+          <Text bold>{`Context ${percents[percents.length - 1]}%`}</Text>
           {/* Frame and padding take 4 columns, the gutter 4 more. */}
-          {brailleLine(fill, cols - 8, max).map((line, i) => (
+          {brailleLine(percents, width, max).map((line, i) => (
             <Text key={`context-${i}`}>
               <Text dimColor>{gutter[i]}</Text>
               <Text color="cyan">{line}</Text>
             </Text>
           ))}
+          <Text dimColor>{`    ${calls}`}</Text>
+          <Text dimColor>{'    model calls →'}</Text>
         </Box>
       )
     }
