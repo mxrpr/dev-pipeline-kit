@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, SessionContextUsage } from 'claude-code'
 
 import type { Action, AgentRow, PlanStep, Shell } from '../types'
 
@@ -33,8 +33,8 @@ const now = atom({ plugin: 'dev-pipeline-mode', key: 'now' } as const, 0)
 const plans = atom({ plugin: 'dev-pipeline-mode', key: 'plans' } as const, {})
 const place = atom({ plugin: 'dev-pipeline-mode', key: 'place' } as const, '')
 const shells = atom({ plugin: 'dev-pipeline-mode', key: 'shells' } as const, [])
-// Shaped: plain-number samples from before the call counter read as absent after a plugin reload.
-const contextFill = atom({ plugin: 'dev-pipeline-mode', key: 'contextFill' } as const, { calls: 0, percents: [], callNumbers: [] }, { shape: 'call-numbered' })
+// Shaped: samples of an older shape (plain numbers, or against the model's window) read as absent after a plugin reload.
+const contextFill = atom({ plugin: 'dev-pipeline-mode', key: 'contextFill' } as const, { calls: 0, percents: [], callNumbers: [] }, { shape: 'compaction-window' })
 const MAX_FILL_SAMPLES = 2000
 // The id a background Bash call answers with, as text or as a field.
 const BG_ID = /(?:background with ID: |"backgroundTaskId":")(\w+)/
@@ -126,6 +126,16 @@ function withSample(f: Fill, percent: number | undefined): Fill {
     percents: [...f.percents, percent].slice(-MAX_FILL_SAMPLES),
     callNumbers: [...f.callNumbers, f.calls].slice(-MAX_FILL_SAMPLES),
   }
+}
+
+// Fill against the compaction window, as the status line shows it; context.percent (the model's window) without
+// a breakdown. The engine's own measured context wins over the call's. A failing usage() must not break the caller.
+async function fillPercent($: EngineInterface, measured?: SessionContextUsage): Promise<number | undefined> {
+  const usage = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+  const context = measured ?? usage?.context
+  const window = usage?.context.breakdown?.rawMaxTokens
+  if (context?.tokens === undefined || window === undefined || window <= 0) return context?.percent
+  return Math.min(100, Math.round((context.tokens / window) * 100))
 }
 
 function describe(tool: string, a: Record<string, unknown>): string {
@@ -301,10 +311,9 @@ export const register: Register = on => {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined) {
-      // A failing usage() must not break the step: skip the sample.
-      const usage = await $.session.usage().catch(() => undefined)
+      const percent = await fillPercent($)
       // Every main-loop call counts, sampled or not.
-      await update($, contextFill, f => withSample({ ...f, calls: f.calls + 1 }, usage?.context.percent))
+      await update($, contextFill, f => withSample({ ...f, calls: f.calls + 1 }, percent))
       await update($, model, () => e.model)
     } else {
       await ensureKnown($, e.agentId)
@@ -374,8 +383,10 @@ export const register: Register = on => {
   })
 
   // Fires after each main turn, so the last response of a turn is sampled too.
+  // The event has no breakdown, so fillPercent asks usage() for the compaction window.
   on('session.measure', { changed: 'context' }, async ($, e, next) => {
-    await update($, contextFill, f => withSample(f, e.context.percent))
+    const percent = await fillPercent($, e.context)
+    await update($, contextFill, f => withSample(f, percent))
     return next(e)
   })
 

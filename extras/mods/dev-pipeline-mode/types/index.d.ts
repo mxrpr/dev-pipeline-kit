@@ -54,7 +54,7 @@ declare module 'claude-code' {
       // Background shells still running.
       shells: Shell[]
       // Main-loop model calls started so far, and context window fill samples, oldest first: one before each
-      // main-loop call and one after each turn. percents[i] is in whole percents; callNumbers[i] the calls started by then.
+      // main-loop call and one after each turn. percents[i] is in whole percents of the compaction window (the model's without a breakdown); callNumbers[i] the calls started by then.
       // Written out as claude-code's Shaped<T>: this file may not import.
       contextFill: { shape: string; value: { calls: number; percents: number[]; callNumbers: number[] } }
     }

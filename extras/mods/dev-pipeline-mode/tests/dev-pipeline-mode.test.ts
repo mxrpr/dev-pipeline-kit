@@ -583,3 +583,21 @@ test('context chart: a full-width line spans the plot; trimmed samples move the 
   // Samples of calls 3..2002 kept; their ends at the left edge and cell 32.
   await expectPlot(await mountBoth($), 'Context 100%', ['\u2809'.repeat(32), '', '', '', ''], undefined, `3${'2002'.padStart(31)}`)
 })
+
+test('context chart: fill is measured against the compaction window, from a step and a measure', async ($, on) => {
+  // 116,244 tokens: 12% of the model's 1M window, 33% of the 350k compaction window.
+  fillWorld(on, { context: { window: 1_000_000, tokens: 116_244, percent: 12, breakdown: { rawMaxTokens: 350_000 } } })
+  await step($)
+  const panes = await mountBoth($)
+  for (const pane of panes) expect(await pane.find({ type: 'Text', text: 'Context 33%', bold: true } as never)).toBeDefined()
+
+  await $.session.measure({ context: { window: 1_000_000, tokens: 116_244, percent: 12 }, rateLimits: [], changed: ['context'] })
+  // Two samples of 33 on a 0..40 scale, level 16: the bottom dots of the top cell; the measure kept call 1.
+  await expectPlot(panes, 'Context 33%', ['\u28C0', '', '', '', ''], gutter(' 40 ', ' 20 '), '1')
+})
+
+test('context chart: without a breakdown the fill falls back to percent', async ($, on) => {
+  fillWorld(on, { context: { window: 1_000_000, tokens: 116_244, percent: 12 } })
+  await $.session.measure({ context: { window: 1_000_000, tokens: 116_244, percent: 12 }, rateLimits: [], changed: ['context'] })
+  for (const pane of await mountBoth($)) expect(await pane.find({ type: 'Text', text: 'Context 12%', bold: true } as never)).toBeDefined()
+})
