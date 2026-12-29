@@ -1,5 +1,3 @@
-import type { Shaped } from 'claude-code'
-
 export type AgentRow = {
   id: string
   task: string
@@ -57,7 +55,8 @@ declare module 'claude-code' {
       shells: Shell[]
       // Main-loop model calls started so far, and context window fill samples, oldest first: one before each
       // main-loop call and one after each turn. percents[i] is in whole percents; callNumbers[i] the calls started by then.
-      contextFill: Shaped<{ calls: number; percents: number[]; callNumbers: number[] }>
+      // Written out as claude-code's Shaped<T>: this file may not import.
+      contextFill: { shape: string; value: { calls: number; percents: number[]; callNumbers: number[] } }
     }
   }
 }
