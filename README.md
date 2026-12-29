@@ -132,7 +132,7 @@ Then `planning` and `code-agent` work by the matching rows, `code-review` tags e
 
 ## Optional extras
 
-The extras are not part of the plugin. They live in `extras/` of this repository, so clone it first:
+The extras are not part of the `devkit` plugin. The `dev-pipeline-mode` pane is a plugin of its own (see [UI mods](#ui-mods)). For the others, clone this repository first:
 
 ```bash
 git clone https://github.com/mxrpr/dev-pipeline-kit
@@ -171,12 +171,27 @@ cat extras/CLAUDE.md >> ~/.claude/CLAUDE.md
 
 ### UI mods
 
-```bash
-mkdir -p ~/.claude/mods
-cp -r extras/mods/dev-pipeline-mode extras/mods/colorsage ~/.claude/mods/
+**`dev-pipeline-mode`** installs from the marketplace, with no clone. Type inside Claude Code:
+
+```
+/plugin marketplace add mxrpr/dev-pipeline-kit
+/plugin install dev-pipeline-mode@dev-pipeline-kit
 ```
 
-Restart Claude Code. Then:
+Skip the first command if you already added the marketplace for `devkit`. If you copied this mod to `~/.claude/mods/` before, delete that copy and its `CLAUDE_CODE_PLUGIN_DIRS` entry first.
+
+**`colorsage`** is copied from the clone:
+
+```bash
+mkdir -p ~/.claude/mods
+cp -r extras/mods/colorsage ~/.claude/mods/
+```
+
+Then name its folder in `~/.claude/settings.json` (separate several folders with `:`, on Windows with `;`) and restart Claude Code:
+
+```json
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/colorsage" } }
+```
 
 | Mod | What you get | Toggle |
 |---|---|---|
@@ -195,9 +210,9 @@ Install commands are in [plugins.md](plugins.md).
 
 ## Update or remove
 
-- **Update:** `/plugin marketplace update dev-pipeline-kit`, then `/plugin update devkit@dev-pipeline-kit`. Or turn on auto-update for the marketplace in `/plugin` → Marketplaces.
+- **Update:** `/plugin marketplace update dev-pipeline-kit`, then `/plugin update devkit@dev-pipeline-kit` (and `/plugin update dev-pipeline-mode@dev-pipeline-kit` if you installed the pane). Or turn on auto-update for the marketplace in `/plugin` → Marketplaces.
 - **Upgrading from 1.x:** 2.0 drops the lesson store, `/learn-from-review` and `/lessons-compact`. Earlier versions copied `quality-bar` to `~/.claude/skills/quality-bar/`; the plugin no longer uses that copy, so delete it unless you keep your own skill there.
-- **Remove:** `/plugin uninstall devkit@dev-pipeline-kit`. Remove the extras by hand if you installed them: `~/.claude/hooks/delegate-guard.sh` and its `settings.json` entry, the mods in `~/.claude/mods/`, and the guidelines you appended to `~/.claude/CLAUDE.md`.
+- **Remove:** `/plugin uninstall devkit@dev-pipeline-kit`, and `/plugin uninstall dev-pipeline-mode@dev-pipeline-kit` for the pane. Remove the other extras by hand if you installed them: `~/.claude/hooks/delegate-guard.sh` and its `settings.json` entry, the mods in `~/.claude/mods/` and their `CLAUDE_CODE_PLUGIN_DIRS` entry, and the guidelines you appended to `~/.claude/CLAUDE.md`.
 
 ## License
 

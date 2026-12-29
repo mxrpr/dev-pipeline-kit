@@ -8,6 +8,12 @@
       "source": "./claude",
       "description": "/dev-pipeline and /feature workflows with planning, coding, testing and review agents held to one quality bar.",
       "category": "workflow"
+    },
+    {
+      "name": "dev-pipeline-mode",
+      "source": "./extras/mods/dev-pipeline-mode",
+      "description": "Optional side pane: model picker, plan steps, running agents, top skills and agents, context fill chart.",
+      "category": "workflow"
     }
   ]
 }
