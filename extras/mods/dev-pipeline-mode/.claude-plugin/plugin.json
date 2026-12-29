@@ -1,1 +1,1 @@
-{ "name": "dev-pipeline-mode", "version": "0.3.0", "description": "Compact pane: model picker, activity bullets, plan steps (PanePlan), parallel subagents with live action and elapsed time, top skills and agents charts, context fill chart", "types": "./types/index.d.ts" }
+{ "name": "dev-pipeline-mode", "version": "0.4.0", "description": "Compact pane: model picker, activity bullets, plan steps (PanePlan), parallel subagents with live action and elapsed time, top skills and agents charts, context fill chart", "types": "./types/index.d.ts" }
