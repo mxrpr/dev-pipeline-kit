@@ -53,6 +53,8 @@ declare module 'claude-code' {
       place: string
       // Background shells still running.
       shells: Shell[]
+      // Context window fill in whole percents, oldest first, one per main-loop model step.
+      contextFill: number[]
     }
   }
 }

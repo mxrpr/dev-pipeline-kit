@@ -33,6 +33,8 @@ const now = atom({ plugin: 'dev-pipeline-mode', key: 'now' } as const, 0)
 const plans = atom({ plugin: 'dev-pipeline-mode', key: 'plans' } as const, {})
 const place = atom({ plugin: 'dev-pipeline-mode', key: 'place' } as const, '')
 const shells = atom({ plugin: 'dev-pipeline-mode', key: 'shells' } as const, [])
+const contextFill = atom({ plugin: 'dev-pipeline-mode', key: 'contextFill' } as const, [])
+const MAX_FILL_SAMPLES = 2000
 // The id a background Bash call answers with, as text or as a field.
 const BG_ID = /(?:background with ID: |"backgroundTaskId":")(\w+)/
 const TASK_ID = /<task-id>([^<]+)<\/task-id>/g
@@ -81,6 +83,42 @@ function scaleAxis(max: number, width: number): string {
   if (max >= 4) put(Math.round(width / 2) - 1, String(Math.round(max / 2)))
   put(width - String(max).length, String(max))
   return line.join('')
+}
+
+const CHART_ROWS = 5
+// Braille dot bits by column (left, right), then dot row from the top.
+const BRAILLE_BITS = [
+  [0x01, 0x02, 0x04, 0x40],
+  [0x08, 0x10, 0x20, 0x80],
+] as const
+
+// Percents 0..100 as a braille line CHART_ROWS rows high, 2 dots per column; the last dot is the latest value.
+function brailleLine(values: number[], width: number): string[] {
+  const dots = width * 2
+  const top = CHART_ROWS * 4 - 1
+  const picked = values.length <= dots ? values : Array.from({ length: dots }, (_, i) => values[Math.round((i * (values.length - 1)) / (dots - 1))] ?? 0)
+  const levels = picked.map(v => Math.round((Math.min(100, Math.max(0, v)) / 100) * top))
+  const cells = Array.from({ length: CHART_ROWS * width }, () => 0)
+  levels.forEach((y, x) => {
+    const prev = levels[x - 1] ?? y
+    for (let d = Math.min(prev, y); d <= Math.max(prev, y); d++) {
+      const fromTop = top - d
+      const at = Math.floor(fromTop / 4) * width + Math.floor(x / 2)
+      cells[at] = (cells[at] ?? 0) | (BRAILLE_BITS[x % 2]?.[fromTop % 4] ?? 0)
+    }
+  })
+  return Array.from({ length: CHART_ROWS }, (_, r) =>
+    cells
+      .slice(r * width, (r + 1) * width)
+      .map(b => (b === 0 ? ' ' : String.fromCharCode(0x2800 + b)))
+      .join(''),
+  )
+}
+
+// percent is absent before the first response and just after a compaction: no sample then, never a 0.
+async function addFill($: EngineInterface, percent: number | undefined) {
+  if (percent === undefined) return
+  await update($, contextFill, list => [...list, percent].slice(-MAX_FILL_SAMPLES))
 }
 
 function describe(tool: string, a: Record<string, unknown>): string {
@@ -256,6 +294,9 @@ export const register: Register = on => {
 
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined) {
+      // A failing usage() must not break the step: skip the sample.
+      const usage = await $.session.usage().catch(() => undefined)
+      await addFill($, usage?.context.percent)
       await update($, model, () => e.model)
     } else {
       await ensureKnown($, e.agentId)
@@ -324,6 +365,12 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Fires after each main turn, so the last response of a turn is sampled too.
+  on('session.measure', { changed: 'context' }, async ($, e, next) => {
+    await addFill($, e.context.percent)
+    return next(e)
+  })
+
   // The skill line and a finished main plan clear when the next prompt comes in.
   on('prompt.submit', async ($, e, next) => {
     // A task notification ends the background shells it names.
@@ -358,6 +405,7 @@ export const register: Register = on => {
     const bgShells: Shell[] = await read($, shells)
     const skillRanked = topRanked(await read($, skillNames), await read($, skillCounts))
     const agentRanked = topRanked(await read($, agentNames), await read($, agentCounts))
+    const fill = await read($, contextFill)
     // Framed horizontal bars: a faint track per row, filled by use against the top one.
     const barChart = (id: string, title: string, top: Array<readonly [string, number]>) => {
       if (top.length === 0) return null
@@ -383,6 +431,22 @@ export const register: Register = on => {
             )
           })}
           <Text dimColor>{`${' '.repeat(nameW + 1)}${scaleAxis(maxUses, barW)}`}</Text>
+        </Box>
+      )
+    }
+    const fillChart = () => {
+      if (fill.length === 0) return null
+      const gutter = ['100 ', '    ', ' 50 ', '    ', '  0 ']
+      return (
+        <Box key="chart-context" flexDirection="column" borderStyle="single" paddingX={1} mono>
+          <Text bold>{`Context ${fill[fill.length - 1]}%`}</Text>
+          {/* Frame and padding take 4 columns, the gutter 4 more. */}
+          {brailleLine(fill, cols - 8).map((line, i) => (
+            <Text key={`context-${i}`}>
+              <Text dimColor>{gutter[i]}</Text>
+              <Text color="cyan">{line}</Text>
+            </Text>
+          ))}
         </Box>
       )
     }
@@ -460,6 +524,7 @@ export const register: Register = on => {
         </Box>
         {barChart('skill', 'Top skills', skillRanked)}
         {barChart('agent', 'Top agents', agentRanked)}
+        {fillChart()}
         {bullets.length === 0 ? (
           <Text dimColor>• idle</Text>
         ) : (

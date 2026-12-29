@@ -180,7 +180,7 @@ Restart Claude Code. Then:
 
 | Mod | What you get | Toggle |
 |---|---|---|
-| `dev-pipeline-mode` | a side pane with the model, plan steps (green done, yellow running, grey not run), running agents, background shells and most-used skills | `/dev-pipeline-mode` |
+| `dev-pipeline-mode` | a side pane with the model, plan steps (green done, yellow running, grey not run), running agents, background shells, most-used skills and a context fill chart | `/dev-pipeline-mode` |
 | `colorsage` | two color themes: calm Sage dark and warm Newspaper | `/colorsage`, `/colornewspaper` |
 
 ### Other plugins that work well with this kit

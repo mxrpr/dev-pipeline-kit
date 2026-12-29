@@ -411,3 +411,124 @@ test('background shell shows yellow under Background until its task notification
   expect(await pane.find({ type: 'Text', text: 'Background 1 running' })).toBeUndefined()
   expect(await pane.find({ type: 'Text', text: '• Run backend tests' })).toBeUndefined()
 })
+
+// Context chart: 40 cols - 4 frame - 4 gutter = 32 braille cells, 64 dots; 20 dot levels, round(p / 100 * 19).
+const plot = (cells: string) => cells.padEnd(32)
+const GUTTER = ['100 ', '    ', ' 50 ', '    ', '  0 ']
+
+// `usage` is what $.session.usage() answers; none leaves the call unanswered, so it rejects.
+function fillWorld(on: On, usage?: unknown) {
+  mock.clock(on)
+  if (usage !== undefined) on('session.usage', () => ({ value: usage }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('agent.list', () => ({ value: [] }) as never)
+  on('turn.step', async function* (_$, e) {
+    return { turnId: e.turnId, index: e.index, answer: 'done', toolUses: [] } as never
+  })
+}
+
+const measure = ($: Engine, percent: number | undefined) =>
+  $.session.measure({ context: { window: 200_000, ...(percent === undefined ? {} : { percent }) }, rateLimits: [], changed: ['context'] })
+
+async function step($: Engine, agentId?: string) {
+  const s = $.turn.step({ turnId: 't1', index: 0, model: 'claude-haiku-4-5', messageCount: 1, ...(agentId === undefined ? {} : { agentId }) } as never)
+  let r = await s.next()
+  while (r.done !== true) r = await s.next()
+  return r.value
+}
+
+type Pane = Awaited<ReturnType<typeof mountPane>>
+const mountBoth = async ($: Engine) => [await mountPane($, 'terminal'), await mountPane($, 'desktop')]
+
+async function expectPlot(panes: Pane[], title: string, rows: string[]) {
+  for (const pane of panes) {
+    expect(await pane.find({ type: 'Text', text: title, bold: true } as never)).toBeDefined()
+    for (const [i, r] of rows.entries()) {
+      expect(await pane.find({ type: 'Text', text: `${GUTTER[i]}${plot(r)}` })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: plot(r), color: 'cyan' } as never)).toBeDefined()
+    }
+  }
+}
+
+test('context chart: a rising line under the agents chart, above the activity bullets', async ($, on) => {
+  fillWorld(on)
+  on('agent.spawn', () => ({ model: 'claude-haiku-4-5' }) as never)
+  await $.agent.spawn({ prompt: 'p', description: 'd', subagentType: 'code-agent', provider: { plugin: 'engine', tier: 'core' } } as never)
+  for (const p of [0, 25, 50, 75, 100]) await measure($, p)
+
+  // Levels 0, 5, 10, 14, 19; each dot joined down to the one before it.
+  const panes = await mountBoth($)
+  await expectPlot(panes, 'Context 100%', ['  \u2847', ' \u28B0\u2803', ' \u285E', '\u28A0\u2807', '\u28F8'])
+  for (const pane of panes) {
+    const drawn = JSON.stringify(await pane.drawn())
+    expect(drawn.indexOf('Top agents')).toBeGreaterThan(-1)
+    expect(drawn.indexOf('Top agents')).toBeLessThan(drawn.indexOf('Context 100%'))
+    expect(drawn.indexOf('Context 100%')).toBeLessThan(drawn.indexOf('• idle'))
+    expect(drawn).toContain('"mono":true')
+  }
+})
+
+test('context chart: no sample while percent is absent, from either event', async ($, on) => {
+  fillWorld(on, { context: { window: 200_000 } })
+  await measure($, undefined)
+  await step($)
+  const panes = await mountBoth($)
+  for (const pane of panes) expect(JSON.stringify(await pane.drawn())).not.toContain('Context')
+
+  await measure($, 40)
+  // One sample at level 8: the left dot of the first cell, bottom dot of row 2.
+  await expectPlot(panes, 'Context 40%', ['', '', '\u2840', '', ''])
+})
+
+test('context chart: a main-loop step samples usage(), a subagent step does not', async ($, on) => {
+  fillWorld(on, { context: { window: 200_000, percent: 70 } })
+  await step($, 'a1')
+  const panes = await mountBoth($)
+  for (const pane of panes) expect(JSON.stringify(await pane.drawn())).not.toContain('Context')
+
+  await step($)
+  // Level 13: row 1, second dot from the top's third.
+  await expectPlot(panes, 'Context 70%', ['', '\u2804', '', '', ''])
+})
+
+test('context chart: a failing usage() leaves the step whole and adds no sample', async ($, on) => {
+  fillWorld(on)
+  const res = await step($)
+  expect(res.answer).toBe('done')
+  const panes = await mountBoth($)
+  for (const pane of panes) {
+    const drawn = JSON.stringify(await pane.drawn())
+    // The rest of the hook still ran: the step's model is the current one.
+    expect(drawn).toContain('"key":"model-haiku","label":"haiku 4.5","variant":"primary"')
+    expect(drawn).not.toContain('Context')
+  }
+
+  await measure($, 30)
+  // Level 6: row 3, second dot.
+  await expectPlot(panes, 'Context 30%', ['', '', '', '\u2802', ''])
+})
+
+test('context chart: more samples than dots keep the latest at the right edge', async ($, on) => {
+  fillWorld(on)
+  for (let i = 0; i < 64; i++) await measure($, 0)
+  await measure($, 100)
+  // 65 samples on 64 dots: dots 0-62 read 0, dot 63 the last sample, joined up the right column.
+  const right = '\u28B8'.padStart(32)
+  await expectPlot(await mountBoth($), 'Context 100%', [right, right, right, right, `${'\u28C0'.repeat(31)}\u28F8`])
+})
+
+test('context chart: a drop is drawn as one connected line', async ($, on) => {
+  fillWorld(on)
+  await measure($, 90)
+  await measure($, 10)
+  // Levels 17 then 2: the right column runs from 17 down to 2.
+  await expectPlot(await mountBoth($), 'Context 10%', ['\u28A4', '\u28B8', '\u28B8', '\u28B8', '\u2818'])
+})
+
+test('context chart: keeps the newest 2000 samples', async ($, on) => {
+  fillWorld(on)
+  await measure($, 100)
+  for (let i = 0; i < 2000; i++) await measure($, 0)
+  // The 100 fell out; kept, it would be the first dot and draw at the top left.
+  await expectPlot(await mountBoth($), 'Context 0%', ['', '', '', '', '\u28C0'.repeat(32)])
+})
