@@ -92,12 +92,12 @@ const BRAILLE_BITS = [
   [0x08, 0x10, 0x20, 0x80],
 ] as const
 
-// Percents 0..100 as a braille line CHART_ROWS rows high, 2 dots per column; the last dot is the latest value.
-function brailleLine(values: number[], width: number): string[] {
+// Percents 0..max as a braille line CHART_ROWS rows high, 2 dots per column; the last dot is the latest value.
+function brailleLine(values: number[], width: number, max: number): string[] {
   const dots = width * 2
   const top = CHART_ROWS * 4 - 1
   const picked = values.length <= dots ? values : Array.from({ length: dots }, (_, i) => values[Math.round((i * (values.length - 1)) / (dots - 1))] ?? 0)
-  const levels = picked.map(v => Math.round((Math.min(100, Math.max(0, v)) / 100) * top))
+  const levels = picked.map(v => Math.round((Math.min(max, Math.max(0, v)) / max) * top))
   const cells = Array.from({ length: CHART_ROWS * width }, () => 0)
   levels.forEach((y, x) => {
     const prev = levels[x - 1] ?? y
@@ -436,12 +436,14 @@ export const register: Register = on => {
     }
     const fillChart = () => {
       if (fill.length === 0) return null
-      const gutter = ['100 ', '    ', ' 50 ', '    ', '  0 ']
+      // A scale fitted to the samples, so a rise of a few percent still shows.
+      const max = Math.min(100, Math.max(10, Math.ceil(Math.max(...fill) / 10) * 10))
+      const gutter = [`${String(max).padStart(3)} `, '    ', `${String(max / 2).padStart(3)} `, '    ', '  0 ']
       return (
         <Box key="chart-context" flexDirection="column" borderStyle="single" paddingX={1} mono>
           <Text bold>{`Context ${fill[fill.length - 1]}%`}</Text>
           {/* Frame and padding take 4 columns, the gutter 4 more. */}
-          {brailleLine(fill, cols - 8).map((line, i) => (
+          {brailleLine(fill, cols - 8, max).map((line, i) => (
             <Text key={`context-${i}`}>
               <Text dimColor>{gutter[i]}</Text>
               <Text color="cyan">{line}</Text>

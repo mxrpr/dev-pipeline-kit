@@ -412,9 +412,10 @@ test('background shell shows yellow under Background until its task notification
   expect(await pane.find({ type: 'Text', text: '• Run backend tests' })).toBeUndefined()
 })
 
-// Context chart: 40 cols - 4 frame - 4 gutter = 32 braille cells, 64 dots; 20 dot levels, round(p / 100 * 19).
+// Context chart: 40 cols - 4 frame - 4 gutter = 32 braille cells, 64 dots; 20 dot levels, round(p / top * 19),
+// top = highest sample rounded up to a multiple of 10, from 10 to 100.
 const plot = (cells: string) => cells.padEnd(32)
-const GUTTER = ['100 ', '    ', ' 50 ', '    ', '  0 ']
+const gutter = (top: string, half: string) => [top, '    ', half, '    ', '  0 ']
 
 // `usage` is what $.session.usage() answers; none leaves the call unanswered, so it rejects.
 function fillWorld(on: On, usage?: unknown) {
@@ -440,11 +441,11 @@ async function step($: Engine, agentId?: string) {
 type Pane = Awaited<ReturnType<typeof mountPane>>
 const mountBoth = async ($: Engine) => [await mountPane($, 'terminal'), await mountPane($, 'desktop')]
 
-async function expectPlot(panes: Pane[], title: string, rows: string[]) {
+async function expectPlot(panes: Pane[], title: string, rows: string[], labels = gutter('100 ', ' 50 ')) {
   for (const pane of panes) {
     expect(await pane.find({ type: 'Text', text: title, bold: true } as never)).toBeDefined()
     for (const [i, r] of rows.entries()) {
-      expect(await pane.find({ type: 'Text', text: `${GUTTER[i]}${plot(r)}` })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: `${labels[i]}${plot(r)}` })).toBeDefined()
       expect(await pane.find({ type: 'Text', text: plot(r), color: 'cyan' } as never)).toBeDefined()
     }
   }
@@ -476,8 +477,8 @@ test('context chart: no sample while percent is absent, from either event', asyn
   for (const pane of panes) expect(JSON.stringify(await pane.drawn())).not.toContain('Context')
 
   await measure($, 40)
-  // One sample at level 8: the left dot of the first cell, bottom dot of row 2.
-  await expectPlot(panes, 'Context 40%', ['', '', '\u2840', '', ''])
+  // One sample, the top of a 0..40 scale: the top left dot.
+  await expectPlot(panes, 'Context 40%', ['\u2801', '', '', '', ''], gutter(' 40 ', ' 20 '))
 })
 
 test('context chart: a main-loop step samples usage(), a subagent step does not', async ($, on) => {
@@ -487,8 +488,8 @@ test('context chart: a main-loop step samples usage(), a subagent step does not'
   for (const pane of panes) expect(JSON.stringify(await pane.drawn())).not.toContain('Context')
 
   await step($)
-  // Level 13: row 1, second dot from the top's third.
-  await expectPlot(panes, 'Context 70%', ['', '\u2804', '', '', ''])
+  // One sample, the top of a 0..70 scale: the top left dot.
+  await expectPlot(panes, 'Context 70%', ['\u2801', '', '', '', ''], gutter(' 70 ', ' 35 '))
 })
 
 test('context chart: a failing usage() leaves the step whole and adds no sample', async ($, on) => {
@@ -504,8 +505,8 @@ test('context chart: a failing usage() leaves the step whole and adds no sample'
   }
 
   await measure($, 30)
-  // Level 6: row 3, second dot.
-  await expectPlot(panes, 'Context 30%', ['', '', '', '\u2802', ''])
+  // One sample, the top of a 0..30 scale: the top left dot.
+  await expectPlot(panes, 'Context 30%', ['\u2801', '', '', '', ''], gutter(' 30 ', ' 15 '))
 })
 
 test('context chart: more samples than dots keep the latest at the right edge', async ($, on) => {
@@ -521,14 +522,22 @@ test('context chart: a drop is drawn as one connected line', async ($, on) => {
   fillWorld(on)
   await measure($, 90)
   await measure($, 10)
-  // Levels 17 then 2: the right column runs from 17 down to 2.
-  await expectPlot(await mountBoth($), 'Context 10%', ['\u28A4', '\u28B8', '\u28B8', '\u28B8', '\u2818'])
+  // Scale 0..90, levels 19 then 2: the right column runs from 19 down to 2.
+  await expectPlot(await mountBoth($), 'Context 10%', ['\u28B9', '\u28B8', '\u28B8', '\u28B8', '\u2818'], gutter(' 90 ', ' 45 '))
 })
 
 test('context chart: keeps the newest 2000 samples', async ($, on) => {
   fillWorld(on)
   await measure($, 100)
   for (let i = 0; i < 2000; i++) await measure($, 0)
-  // The 100 fell out; kept, it would be the first dot and draw at the top left.
-  await expectPlot(await mountBoth($), 'Context 0%', ['', '', '', '', '\u28C0'.repeat(32)])
+  // The 100 fell out, so the scale is the 0..10 floor; kept, it would set a 0..100 scale.
+  await expectPlot(await mountBoth($), 'Context 0%', ['', '', '', '', '\u28C0'.repeat(32)], gutter(' 10 ', '  5 '))
+})
+
+test('context chart: a small rise shows, on a scale fitted to the samples', async ($, on) => {
+  fillWorld(on)
+  await measure($, 9)
+  await measure($, 12)
+  // Scale 0..20: levels round(8.55) = 9 and round(11.4) = 11, both in row 2; the right dot climbs from 9 to 11.
+  await expectPlot(await mountBoth($), 'Context 12%', ['', '', '\u283C', '', ''], gutter(' 20 ', ' 10 '))
 })
