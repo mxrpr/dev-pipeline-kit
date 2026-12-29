@@ -32,7 +32,13 @@ Type these two commands inside Claude Code:
 
 Then run `/reload-plugins` (or restart Claude Code). The kit now works in all your projects. It installs as the plugin **devkit**, so its commands are `/devkit:dev-pipeline` and `/devkit:feature`, and its agents are named `devkit:code-agent`, `devkit:code-review` and so on. It leaves your own files in `~/.claude/` alone.
 
-To install it for one project only (shared with your team through `.claude/settings.json`), run in a terminal inside the project:
+Optional: a side pane that shows the plan steps, the running agents and how full the context is. Details are in [UI mods](#ui-mods).
+
+```
+/plugin install dev-pipeline-mode@dev-pipeline-kit
+```
+
+To install `devkit` for one project only (shared with your team through `.claude/settings.json`), run in a terminal inside the project:
 
 ```bash
 claude plugin install devkit@dev-pipeline-kit --scope project
@@ -178,7 +184,7 @@ cat extras/CLAUDE.md >> ~/.claude/CLAUDE.md
 /plugin install dev-pipeline-mode@dev-pipeline-kit
 ```
 
-Skip the first command if you already added the marketplace for `devkit`. If you copied this mod to `~/.claude/mods/` before, delete that copy and its `CLAUDE_CODE_PLUGIN_DIRS` entry first.
+If you already added the marketplace for `devkit`, run `/plugin marketplace update dev-pipeline-kit` instead of the first command. If you copied this mod to `~/.claude/mods/` before, delete that copy and its `CLAUDE_CODE_PLUGIN_DIRS` entry first.
 
 **`colorsage`** is copied from the clone:
 
